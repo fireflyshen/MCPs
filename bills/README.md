@@ -25,11 +25,7 @@ security add-generic-password -U -s pim-bills-citic -a catebsh@gmail.com -w
 
 ## 输出
 
-标准化 JSON 写到：
-
-```text
-~/Library/Application Support/PIM/inbox/normalized/
-```
+解析结果只在 MCP 响应中返回，不生成标准化 JSON 或其他中间文件。
 
 不会直接写 `bills/journal/`。
 

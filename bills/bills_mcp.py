@@ -4,7 +4,7 @@
 职责边界：
 - 只处理本地账单文件（ZIP/CSV/XLSX/PDF），不访问网络。
 - ZIP 解压密码优先从 macOS Keychain 读取；可选 6 位数字穷举。
-- 解析结果只写到 inbox/normalized，不直接修改 Beancount 账本。
+- 解析结果只在 MCP 响应中返回，不落盘、不直接修改 Beancount 账本。
 - 返回给模型的结果不包含 ZIP 密码。
 """
 
@@ -38,8 +38,6 @@ DEFAULT_INBOX = Path(
         Path.home() / "Library" / "Application Support" / "PIM" / "inbox",
     )
 ).expanduser()
-NORMALIZED_DIR = DEFAULT_INBOX / "normalized"
-
 mcp = MCPServer("bills")
 
 
@@ -283,17 +281,6 @@ def _clean(value: Any) -> str:
     return str(value or "").strip().replace("\t", "")
 
 
-def _write_normalized(source: str, stem: str, summary: dict[str, Any], rows: list[dict[str, Any]]) -> str:
-    NORMALIZED_DIR.mkdir(parents=True, exist_ok=True)
-    path = NORMALIZED_DIR / f"{source}_{stem}.json"
-    path.write_text(
-        json.dumps({"summary": summary, "transactions": rows}, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    os.chmod(path, 0o600)
-    return str(path)
-
-
 def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     expense = sum(r["amount"] for r in rows if r["direction"] == "expense")
     income = sum(r["amount"] for r in rows if r["direction"] == "income")
@@ -344,11 +331,10 @@ def parse_alipay_csv(csv_path: str, max_rows: int = 500) -> dict[str, Any]:
         )
     rows = rows[: max(1, min(int(max_rows), 500))]
     summary = _summary(rows)
-    normalized_path = _write_normalized("alipay", path.stem, summary, rows)
+    # 不落盘任何标准化 JSON；结果只在 MCP 响应中返回。
     return {
         "source": "alipay",
         "path": str(path),
-        "normalized_path": normalized_path,
         "summary": summary,
         "transactions": rows,
     }
@@ -395,11 +381,10 @@ def parse_wechat_xlsx(xlsx_path: str, max_rows: int = 500) -> dict[str, Any]:
         )
     out = out[: max(1, min(int(max_rows), 500))]
     summary = _summary(out)
-    normalized_path = _write_normalized("wechat", path.stem, summary, out)
+    # 不落盘任何标准化 JSON；结果只在 MCP 响应中返回。
     return {
         "source": "wechat",
         "path": str(path),
-        "normalized_path": normalized_path,
         "summary": summary,
         "transactions": out,
     }
