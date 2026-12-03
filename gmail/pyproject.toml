@@ -1,0 +1,10 @@
+[project]
+name = "pim-gmail-mcp"
+version = "0.1.0"
+description = "Local read-only Gmail MCP server for PIM"
+requires-python = ">=3.10"
+dependencies = [
+  "google-api-python-client>=2.100.0",
+  "google-auth-oauthlib>=1.2.0",
+  "mcp>=2,<3",
+]
