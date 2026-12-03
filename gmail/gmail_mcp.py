@@ -13,12 +13,18 @@ from __future__ import annotations
 import base64
 import hashlib
 import html as html_lib
+import ipaddress
+import mimetypes
 import os
 import re
 import sqlite3
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
+
+import requests
 
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -183,6 +189,104 @@ def _extract_text(payload: dict[str, Any]) -> str:
     return ""
 
 
+class _LinkParser(HTMLParser):
+    """从 HTML 正文里提取 <a href="...">，不保留任何页面内容。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.links: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "a":
+            return
+        href = dict(attrs).get("href")
+        if href:
+            self.links.append(href.strip())
+
+
+def _extract_links(payload: dict[str, Any]) -> list[str]:
+    """从 text/html 和 text/plain 中提取 http(s) 链接，按出现顺序去重。"""
+    found: list[str] = []
+    for part in _iter_parts(payload):
+        data = (part.get("body", {}) or {}).get("data")
+        if not data:
+            continue
+        mime = part.get("mimeType", "")
+        text = _decode_text(data)
+        if mime == "text/html":
+            parser = _LinkParser()
+            try:
+                parser.feed(text)
+            except Exception:  # noqa: BLE001
+                pass
+            found.extend(parser.links)
+        elif mime == "text/plain":
+            found.extend(re.findall(r"https?://[^\s<>\"']+", text))
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for url in found:
+        url = url.strip()
+        if url.startswith("https://") and url not in seen:
+            seen.add(url)
+            out.append(url)
+    return out
+
+
+def _link_id(message_id: str, url: str) -> str:
+    """用 message id + URL 生成不透明 id，避免把带 token 的 URL 交给模型。"""
+    return "lnk_" + hashlib.sha256(f"{message_id}\n{url}".encode()).hexdigest()[:20]
+
+
+def _allowed_link_host(host: str | None) -> bool:
+    """只允许公网 HTTPS 和配置的域名后缀，防止 SSRF 与恶意链接。"""
+    if not host:
+        return False
+    host = host.lower().rstrip(".")
+    try:
+        ip = ipaddress.ip_address(host)
+        return not (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_reserved
+            or ip.is_multicast
+        )
+    except ValueError:
+        pass
+    suffixes = tuple(
+        item.strip().lower()
+        for item in os.environ.get(
+            "MCP_LINK_ALLOWED_SUFFIXES", "qq.com,tencent.com,wechatpay.cn,wechat.com"
+        ).split(",")
+        if item.strip()
+    )
+    return any(host == suffix or host.endswith("." + suffix) for suffix in suffixes)
+
+
+def _resolve_dest_dir(dest_dir: str | None) -> Path:
+    """把下载目录限制在默认 inbox 根目录内。"""
+    root = DEFAULT_INBOX.resolve()
+    destination = Path(dest_dir).expanduser().resolve() if dest_dir else root
+    if destination != root and root not in destination.parents:
+        raise ValueError(f"dest_dir must be under {root}")
+    destination.mkdir(parents=True, exist_ok=True)
+    return destination
+
+
+def _content_disposition_filename(value: str) -> str | None:
+    """从 Content-Disposition 里取文件名，兼容 filename* 的 UTF-8 写法。"""
+    if not value:
+        return None
+    match = re.search(r"filename\*=UTF-8''([^;]+)", value, re.I)
+    if match:
+        return unquote(match.group(1).strip().strip('"'))
+    match = re.search(r'filename="?([^";]+)"?', value, re.I)
+    if match:
+        return unquote(match.group(1).strip())
+    return None
+
+
 def _message_summary(service, message_id: str) -> dict[str, Any]:
     """把 Gmail 的完整 message 压缩成搜索结果的摘要。"""
     msg = (
@@ -228,6 +332,17 @@ def _db():
             message_id TEXT PRIMARY KEY,
             processed_at TEXT NOT NULL,
             note TEXT DEFAULT ''
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS links (
+            link_id TEXT PRIMARY KEY,
+            message_id TEXT NOT NULL,
+            url TEXT NOT NULL,
+            domain TEXT NOT NULL,
+            created_at TEXT NOT NULL
         )
         """
     )
@@ -371,6 +486,132 @@ def get_message(message_id: str) -> dict[str, Any]:
         "body_truncated": len(body) > 20000,
         "attachments": _attachments(payload),
     }
+
+
+# 工具：从邮件正文提取下载链接，只返回不透明 link_id/domain，不返回带 token 的 URL。
+@mcp.tool()
+def extract_links(message_id: str, max_links: int = 20) -> dict[str, Any]:
+    """Extract HTTPS links from a Gmail message without exposing URLs to the model."""
+    service = _service()
+    msg = (
+        service.users()
+        .messages()
+        .get(userId="me", id=message_id, format="full")
+        .execute()
+    )
+    urls = _extract_links(msg.get("payload", {}) or {})
+    links: list[dict[str, Any]] = []
+    with _db() as conn:
+        for url in urls[: max(1, min(int(max_links), 50))]:
+            parsed = urlparse(url)
+            host = parsed.hostname or ""
+            link_id = _link_id(message_id, url)
+            conn.execute(
+                "INSERT OR REPLACE INTO links(link_id, message_id, url, domain, created_at) VALUES (?, ?, ?, ?, ?)",
+                (
+                    link_id,
+                    message_id,
+                    url,
+                    host,
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+            links.append(
+                {
+                    "link_id": link_id,
+                    "domain": host,
+                    "allowed": _allowed_link_host(host),
+                }
+            )
+    return {"message_id": message_id, "count": len(links), "links": links}
+
+
+# 工具：按 link_id 下载链接文件；URL 始终留在本地，不返回给模型。
+@mcp.tool()
+def download_link(link_id: str, dest_dir: str | None = None) -> dict[str, Any]:
+    """Download a previously extracted HTTPS link to the local inbox."""
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT message_id, url, domain FROM links WHERE link_id = ?",
+            (link_id,),
+        ).fetchone()
+    if not row:
+        return {"status": "error", "error": "link_not_found"}
+
+    message_id, url, stored_domain = row
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    if parsed.scheme != "https" or not _allowed_link_host(host):
+        return {"status": "blocked", "error": "domain_not_allowed", "domain": host}
+
+    destination = _resolve_dest_dir(dest_dir)
+    try:
+        with requests.get(
+            url,
+            stream=True,
+            timeout=(10, 60),
+            allow_redirects=True,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+            },
+        ) as response:
+            final = urlparse(response.url)
+            final_host = final.hostname or ""
+            if not _allowed_link_host(final_host):
+                return {
+                    "status": "blocked",
+                    "error": "redirect_domain_not_allowed",
+                    "domain": final_host,
+                }
+
+            content_type = (response.headers.get("Content-Type") or "").lower()
+            if "text/html" in content_type:
+                return {
+                    "status": "needs_manual_login",
+                    "http_status": response.status_code,
+                    "content_type": content_type,
+                    "domain": final_host,
+                }
+
+            content_length = response.headers.get("Content-Length")
+            if content_length and int(content_length) > 50 * 1024 * 1024:
+                return {"status": "error", "error": "file_too_large"}
+
+            filename = _content_disposition_filename(
+                response.headers.get("Content-Disposition", "")
+            )
+            if not filename:
+                filename = Path(final.path).name
+            if not filename:
+                filename = "download" + (mimetypes.guess_extension(content_type) or ".bin")
+            filename = _safe_filename(filename)
+            path = _unique_path(destination, filename)
+
+            digest = hashlib.sha256()
+            total = 0
+            with path.open("wb") as output:
+                for chunk in response.iter_content(chunk_size=64 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > 50 * 1024 * 1024:
+                        output.close()
+                        path.unlink(missing_ok=True)
+                        return {"status": "error", "error": "file_too_large"}
+                    output.write(chunk)
+                    digest.update(chunk)
+
+            return {
+                "status": "downloaded",
+                "message_id": message_id,
+                "path": str(path),
+                "content_type": content_type,
+                "size": total,
+                "sha256": digest.hexdigest(),
+                "domain": final_host,
+            }
+    except requests.RequestException as exc:
+        return {"status": "error", "error": type(exc).__name__}
 
 
 # 工具：下载附件到本地。只返回路径和 sha256，不把文件内容塞进模型上下文。

@@ -720,6 +720,7 @@ dependencies = [
     { name = "google-api-python-client" },
     { name = "google-auth-oauthlib" },
     { name = "mcp" },
+    { name = "requests" },
 ]
 
 [package.metadata]
@@ -727,6 +728,7 @@ requires-dist = [
     { name = "google-api-python-client", specifier = ">=2.100.0" },
     { name = "google-auth-oauthlib", specifier = ">=1.2.0" },
     { name = "mcp", specifier = ">=2,<3" },
+    { name = "requests", specifier = ">=2.31" },
 ]
 
 [[package]]

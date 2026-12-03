@@ -1,0 +1,10 @@
+[project]
+name = "pim-bills-mcp"
+version = "0.1.0"
+description = "Local Bills MCP for PIM: ZIP unlock, CSV/XLSX parsing, PDF text"
+requires-python = ">=3.10"
+dependencies = [
+  "mcp>=2,<3",
+  "openpyxl>=3.1",
+  "pypdf>=5",
+]
