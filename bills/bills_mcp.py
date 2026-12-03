@@ -4,7 +4,8 @@
 职责边界：
 - 只处理本地账单文件（ZIP/CSV/XLSX/PDF），不访问网络。
 - ZIP 解压密码优先从 macOS Keychain 读取；可选 6 位数字穷举。
-- 解析结果只在 MCP 响应中返回，不落盘、不直接修改 Beancount 账本。
+- 解析结果只在 MCP 响应中返回，不落盘；账本只读加载用于去重，不写账本。
+- 每条交易生成 20 位纯数字 tx_id；AI 直接用它匹配 `(source, tx_id)`。
 - 返回给模型的结果不包含 ZIP 密码。
 """
 
@@ -20,9 +21,12 @@ import shutil
 import subprocess
 import time
 import zipfile
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from beancount import loader
+from beancount.core import data
 from mcp.server.mcpserver import MCPServer
 from openpyxl import load_workbook
 from pypdf import PdfReader
@@ -282,6 +286,61 @@ def _clean(value: Any) -> str:
     return str(value or "").strip().replace("\t", "")
 
 
+CANONICAL_SOURCES = ("Alipay", "WeChat", "ICBC", "CNCB", "Manual")
+TX_ID_DIGITS = 20
+TX_ID_BYTES = 8
+
+
+def _canonical_source(source: str) -> str:
+    text = str(source or "").strip()
+    for canonical in CANONICAL_SOURCES:
+        if text.lower() == canonical.lower():
+            return canonical
+    raise ValueError(f"unsupported source: {source!r}")
+
+
+def _canonical_key(source: str, raw_key: str) -> str:
+    key = " ".join(str(raw_key or "").strip().split())
+    if not key:
+        raise ValueError("raw_key must not be empty")
+    if source in {"ICBC", "CNCB"}:
+        parts = [part.strip() for part in key.split(":")]
+        if parts:
+            parts[0] = parts[0].lower()
+        key = ":".join(parts)
+    return key
+
+
+def make_tx_id(source: str, raw_key: str) -> str:
+    """Return the canonical 20-digit numeric tx_id.
+
+    Must stay in sync with ~/Nexus/PIM/bills/.script/txid.py.
+    """
+    canonical_source = _canonical_source(source)
+    key = _canonical_key(canonical_source, raw_key)
+    material = f"{canonical_source}\x1f{key}"
+    digest = hashlib.sha256(material.encode("utf-8")).digest()
+    value = int.from_bytes(digest[:TX_ID_BYTES], "big")
+    return f"{value:0{TX_ID_DIGITS}d}"
+
+
+def _row_tx_id(source: str, raw_key: str) -> str:
+    return make_tx_id(source, raw_key) if raw_key else ""
+
+
+@mcp.tool()
+def compute_tx_id(source: str, raw_key: str) -> dict[str, Any]:
+    """计算统一 tx_id：20 位纯数字；导入前先用它判断重复。"""
+    try:
+        return {
+            "source": _canonical_source(source),
+            "raw_key": _canonical_key(_canonical_source(source), raw_key),
+            "tx_id": make_tx_id(source, raw_key),
+        }
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+
 def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     expense = sum(r["amount"] for r in rows if r["direction"] == "expense")
     income = sum(r["amount"] for r in rows if r["direction"] == "income")
@@ -294,6 +353,109 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "expense_total": round(expense, 2),
         "income_total": round(income, 2),
         "neutral_total": round(neutral, 2),
+    }
+
+
+DEFAULT_LEDGER = Path.home() / "Nexus" / "PIM" / "bills" / "main.bean"
+
+
+def _ledger_path(ledger_path: str | None) -> Path:
+    return (
+        Path(ledger_path).expanduser().resolve()
+        if ledger_path
+        else DEFAULT_LEDGER
+    )
+
+
+def _parse_row_date(value: str) -> date | None:
+    try:
+        return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None
+
+
+def classify_rows(
+    rows: list[dict[str, Any]],
+    source_title: str,
+    ledger_path: str | None = None,
+) -> dict[str, Any]:
+    """Read-only ledger match: already / linked / duplicate_candidate / non_event / new."""
+    path = _ledger_path(ledger_path)
+    if not path.exists():
+        return {"error": "ledger_not_found", "ledger": str(path)}
+
+    entries, errors, _ = loader.load_file(str(path))
+    if errors:
+        return {
+            "error": "ledger_load_failed",
+            "ledger": str(path),
+            "error_count": len(errors),
+        }
+
+    ledger_keys: set[tuple[str, str]] = set()
+    ledger_linked: set[str] = set()
+    ledger_rows: list[dict[str, Any]] = []
+    for txn in (entry for entry in entries if isinstance(entry, data.Transaction)):
+        meta = txn.meta or {}
+        source = meta.get("source")
+        tx_id = meta.get("tx_id")
+        if source and tx_id:
+            ledger_keys.add((source, tx_id))
+        if meta.get("linked_id"):
+            ledger_linked.add(meta["linked_id"])
+        amounts = [
+            abs(posting.units.number)
+            for posting in txn.postings
+            if posting.units and posting.units.number is not None
+        ]
+        ledger_rows.append({"date": txn.date, "amounts": amounts})
+
+    report: dict[str, list[dict[str, Any]]] = {
+        "already": [],
+        "linked": [],
+        "duplicate_candidate": [],
+        "non_event": [],
+        "new": [],
+    }
+    for row in rows:
+        tx_id = row.get("tx_id")
+        amount = abs(float(row.get("amount", 0) or 0))
+        status = str(row.get("status", ""))
+
+        if tx_id and (source_title, tx_id) in ledger_keys:
+            report["already"].append(row)
+            continue
+        if tx_id and tx_id in ledger_linked:
+            report["linked"].append(row)
+            continue
+        if (
+            amount == 0
+            or any(token in status for token in ("等待付款", "已关闭", "已取消", "失败"))
+            or "已全额退款" in status
+        ):
+            report["non_event"].append(row)
+            continue
+
+        row_date = _parse_row_date(row.get("datetime", ""))
+        fuzzy = False
+        if row_date:
+            for existing in ledger_rows:
+                if abs(existing["date"] - row_date) > timedelta(days=2):
+                    continue
+                if any(abs(value - amount) <= 0.01 for value in existing["amounts"]):
+                    fuzzy = True
+                    break
+        if fuzzy:
+            report["duplicate_candidate"].append(row)
+            continue
+        report["new"].append(row)
+
+    return {
+        "source": source_title,
+        "ledger": str(path),
+        "rows": len(rows),
+        "summary": {key: len(value) for key, value in report.items()},
+        "items": report,
     }
 
 
@@ -315,10 +477,12 @@ def parse_alipay_csv(csv_path: str, max_rows: int = 500) -> dict[str, Any]:
     for row in reader:
         if not _clean(row.get("交易时间")):
             continue
+        raw_tx_id = _clean(row.get("交易订单号"))
         rows.append(
             {
                 "source": "alipay",
-                "tx_id": _clean(row.get("交易订单号")),
+                "tx_id": _row_tx_id("Alipay", raw_tx_id),
+                "raw_tx_id": raw_tx_id,
                 "datetime": _clean(row.get("交易时间")),
                 "amount": _amount(row.get("金额")),
                 "direction": _direction(row.get("收/支")),
@@ -365,10 +529,12 @@ def parse_wechat_xlsx(xlsx_path: str, max_rows: int = 500) -> dict[str, Any]:
         data = dict(zip(headers, row))
         if not _clean(data.get("交易时间")):
             continue
+        raw_tx_id = _clean(data.get("交易单号"))
         out.append(
             {
                 "source": "wechat",
-                "tx_id": _clean(data.get("交易单号")),
+                "tx_id": _row_tx_id("WeChat", raw_tx_id),
+                "raw_tx_id": raw_tx_id,
                 "datetime": _clean(data.get("交易时间")),
                 "amount": _amount(data.get("金额(元)")),
                 "direction": _direction(data.get("收/支")),
@@ -403,6 +569,87 @@ def parse_pdf_text(pdf_path: str, max_chars: int = 8000) -> dict[str, Any]:
         "chars": len(text),
         "text": text[: max(1, int(max_chars))],
         "truncated": len(text) > max_chars,
+    }
+
+
+@mcp.tool()
+def parse_statement(
+    zip_path: str,
+    source: str = "auto",
+    keychain_service: str | None = None,
+    allow_bruteforce: bool = False,
+    max_rows: int = 500,
+    ledger_path: str | None = None,
+) -> dict[str, Any]:
+    """一键完成：解压/破解 ZIP -> 解析 CSV/XLSX -> 计算 20 位数字 tx_id -> 账本去重。
+
+    这是 AI 导入流程的统一入口；只读加载账本，不写账本。
+    """
+    unlock = unlock_zip(
+        zip_path,
+        keychain_service=keychain_service,
+        allow_bruteforce=allow_bruteforce,
+    )
+    if not unlock.get("found"):
+        return {"stage": "unlock", "unlock": unlock}
+
+    extracted = unlock.get("paths", [])
+    wanted = str(source or "auto").strip().lower()
+    if wanted == "auto":
+        suffix = Path(extracted[0]["path"]).suffix.lower() if extracted else ""
+        wanted = "alipay" if suffix == ".csv" else "wechat" if suffix == ".xlsx" else ""
+    if wanted not in {"alipay", "wechat"}:
+        return {"stage": "detect", "error": "unsupported_source", "unlock": unlock}
+
+    suffix = ".csv" if wanted == "alipay" else ".xlsx"
+    match = next(
+        (item for item in extracted if Path(item["path"]).suffix.lower() == suffix),
+        None,
+    )
+    if match is None:
+        return {"stage": "detect", "error": "no_matching_file", "unlock": unlock}
+
+    parsed = (
+        parse_alipay_csv(match["path"], max_rows)
+        if wanted == "alipay"
+        else parse_wechat_xlsx(match["path"], max_rows)
+    )
+    source_title = "Alipay" if wanted == "alipay" else "WeChat"
+    dedupe = classify_rows(parsed.get("transactions", []), source_title, ledger_path)
+    return {
+        "stage": "parsed",
+        "source": wanted,
+        "zip_path": str(Path(zip_path).expanduser().resolve()),
+        "unlock": unlock,
+        "parse": parsed,
+        "dedupe": dedupe,
+    }
+
+
+@mcp.tool()
+def check_overlap(
+    statement_path: str,
+    source: str,
+    ledger_path: str | None = None,
+    max_rows: int = 500,
+) -> dict[str, Any]:
+    """解析已解压的 CSV/XLSX，按 20 位数字 tx_id 与账本去重。"""
+    wanted = str(source or "").strip().lower()
+    if wanted == "alipay":
+        parsed = parse_alipay_csv(statement_path, max_rows)
+        source_title = "Alipay"
+    elif wanted == "wechat":
+        parsed = parse_wechat_xlsx(statement_path, max_rows)
+        source_title = "WeChat"
+    else:
+        return {"error": "unsupported_source", "source": source}
+    if parsed.get("error"):
+        return {"stage": "parse", "parse": parsed}
+    return {
+        "stage": "checked",
+        "statement": str(Path(statement_path).expanduser().resolve()),
+        "parse_summary": parsed.get("summary"),
+        **classify_rows(parsed.get("transactions", []), source_title, ledger_path),
     }
 
 
