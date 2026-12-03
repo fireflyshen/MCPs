@@ -5,7 +5,7 @@
 1. 读取 Google Cloud 下载的 Desktop OAuth client（credentials.json）。
 2. 打开浏览器，让用户授权 gmail.readonly。
 3. 本地回调拿到 authorization code，换取 access/refresh token。
-4. 把 token 写到 ~/.config/pim-agent/gmail/token.json，权限 600。
+4. 把 token 写到 ~/.config/mcps/gmail/token.json，权限 600。
 
 之后 MCP server 会用 refresh token 自动续期，不需要反复运行本脚本。
 """
