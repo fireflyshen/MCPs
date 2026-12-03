@@ -38,10 +38,10 @@ security add-generic-password -U -s pim-bills-citic -a catebsh@gmail.com -w
       "bills": {
         "type": "local",
         "command": [
-          "uv", "run", "--project", "/Users/enmu/Nexus/Mcps/bills",
-          "python", "/Users/enmu/Nexus/Mcps/bills/bills_mcp.py"
+          "uv", "run", "--project", "/Users/enmu/Nexus/AI/MCPs/bills",
+          "python", "/Users/enmu/Nexus/AI/MCPs/bills/bills_mcp.py"
         ],
-        "cwd": "/Users/enmu/Nexus/Mcps/bills"
+        "cwd": "/Users/enmu/Nexus/AI/MCPs/bills"
       }
     }
   }

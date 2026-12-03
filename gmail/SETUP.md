@@ -38,8 +38,8 @@ chmod 600 ~/.config/mcps/gmail/credentials.json
 ## 4. Authorize
 
 ```sh
-uv run --project ~/Nexus/Mcps/gmail \
-  python ~/Nexus/Mcps/gmail/auth.py
+uv run --project ~/Nexus/AI/MCPs/gmail \
+  python ~/Nexus/AI/MCPs/gmail/auth.py
 ```
 
 A browser opens. Choose your Gmail account, approve the read-only scope. If you see "Google hasn't verified this app", click **Advanced → Go to PIM Gmail (unsafe)** only if you created this client yourself.
