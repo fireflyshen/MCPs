@@ -34,6 +34,8 @@ security add-generic-password -U -s pim-bills-citic -a catebsh@gmail.com -w
 
 - `tx_id`：20 位纯数字，全局去重键，直接写入账本
 - `raw_tx_id`：平台/银行原始唯一键，仅用于审计和重算
+- `time`：`invalid / full / date_only` 计数；`invalid > 0` 时禁止写入
+- `time_invalid`：时间格式不合法的原始行，供修正账单
 
 不会直接写 `bills/journal/`。AI 流程必须使用 MCP 返回的 `tx_id` 做重复匹配，
 不得在提示词或脚本里手写、加前缀或再次哈希。

@@ -374,6 +374,21 @@ def _parse_row_date(value: str) -> date | None:
         return None
 
 
+def _time_kind(value: str) -> str | None:
+    """Return 'date' / 'full' for a valid statement timestamp, else None."""
+    text = str(value or "").strip()
+    try:
+        if len(text) == 10:
+            date.fromisoformat(text)
+            return "date"
+        if len(text) == 19:
+            datetime.fromisoformat(text)
+            return "full"
+    except ValueError:
+        return None
+    return None
+
+
 def classify_rows(
     rows: list[dict[str, Any]],
     source_title: str,
@@ -417,7 +432,19 @@ def classify_rows(
         "non_event": [],
         "new": [],
     }
+    time_invalid: list[dict[str, Any]] = []
+    time_full = 0
+    time_date_only = 0
     for row in rows:
+        kind = _time_kind(row.get("datetime", ""))
+        if kind is None:
+            time_invalid.append(row)
+            continue
+        if kind == "full":
+            time_full += 1
+        else:
+            time_date_only += 1
+
         tx_id = row.get("tx_id")
         amount = abs(float(row.get("amount", 0) or 0))
         status = str(row.get("status", ""))
@@ -454,8 +481,14 @@ def classify_rows(
         "source": source_title,
         "ledger": str(path),
         "rows": len(rows),
+        "time": {
+            "invalid": len(time_invalid),
+            "full": time_full,
+            "date_only": time_date_only,
+        },
         "summary": {key: len(value) for key, value in report.items()},
         "items": report,
+        "time_invalid": time_invalid,
     }
 
 
