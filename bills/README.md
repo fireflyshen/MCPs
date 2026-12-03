@@ -9,6 +9,7 @@
 - `bills_parse_alipay_csv` — 解析支付宝 GBK CSV
 - `bills_parse_wechat_xlsx` — 解析微信 XLSX
 - `bills_parse_pdf_text` — 提取 PDF 文本，供后续解析/核对
+- `bills_cleanup` — 本批账单成功处理后，删除 inbox 内原始 ZIP/PDF/CSV/XLSX 和解压目录
 
 ## 密码
 

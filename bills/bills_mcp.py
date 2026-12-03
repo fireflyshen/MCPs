@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 import zipfile
@@ -403,6 +404,36 @@ def parse_pdf_text(pdf_path: str, max_chars: int = 8000) -> dict[str, Any]:
         "text": text[: max(1, int(max_chars))],
         "truncated": len(text) > max_chars,
     }
+
+
+@mcp.tool()
+def cleanup(paths: list[str]) -> dict[str, Any]:
+    """删除本批已处理完的原始账单文件/解压目录。
+
+    只允许删除 ~/Library/Application Support/PIM/inbox 下的路径；
+    账本、Keychain、~/.config/mcps 永远不会被删除。
+    只有本批账单成功对账/写入并通过 check 后才调用。
+    """
+    root = DEFAULT_INBOX.resolve()
+    deleted: list[str] = []
+    skipped: list[dict[str, str]] = []
+    for raw in paths:
+        path = Path(raw).expanduser().resolve()
+        if path == root or root not in path.parents:
+            skipped.append({"path": str(path), "reason": "outside_inbox"})
+            continue
+        if not path.exists():
+            skipped.append({"path": str(path), "reason": "not_found"})
+            continue
+        try:
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            deleted.append(str(path))
+        except OSError as exc:
+            skipped.append({"path": str(path), "reason": type(exc).__name__})
+    return {"deleted": deleted, "skipped": skipped}
 
 
 if __name__ == "__main__":
