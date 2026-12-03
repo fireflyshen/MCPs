@@ -16,7 +16,7 @@
 
 ## 路径
 
-- 源码：`~/Nexus/AI/MCPs/gmail/`
+- 源码：`~/Nexus/Toolkit/MCPs/gmail/`
 - 运行期配置：`~/.config/mcps/gmail/`
   - `credentials.json`
   - `token.json`
@@ -28,8 +28,8 @@
 按 [SETUP.md](SETUP.md) 建 Google Cloud Desktop OAuth client，然后：
 
 ```sh
-uv run --project ~/Nexus/AI/MCPs/gmail \
-  python ~/Nexus/AI/MCPs/gmail/auth.py
+uv run --project ~/Nexus/Toolkit/MCPs/gmail \
+  python ~/Nexus/Toolkit/MCPs/gmail/auth.py
 ```
 
 ## 在 OpenCode 中注册
@@ -41,10 +41,10 @@ uv run --project ~/Nexus/AI/MCPs/gmail \
       "gmail": {
         "type": "local",
         "command": [
-          "uv", "run", "--project", "/Users/enmu/Nexus/AI/MCPs/gmail",
-          "python", "/Users/enmu/Nexus/AI/MCPs/gmail/gmail_mcp.py"
+          "uv", "run", "--project", "/Users/enmu/Nexus/Toolkit/MCPs/gmail",
+          "python", "/Users/enmu/Nexus/Toolkit/MCPs/gmail/gmail_mcp.py"
         ],
-        "cwd": "/Users/enmu/Nexus/AI/MCPs/gmail"
+        "cwd": "/Users/enmu/Nexus/Toolkit/MCPs/gmail"
       }
     }
   }

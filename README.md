@@ -17,7 +17,7 @@ Mcps/
 
 ## 两条路径必须分开
 
-- **源码**：`~/Nexus/AI/MCPs/<name>/`，可以进 git。
+- **源码**：`~/Nexus/Toolkit/MCPs/<name>/`，可以进 git。
 - **运行期敏感文件**：`~/.config/mcps/<name>/`，包括 `credentials.json`、`token.json`、`state.sqlite3`，不进入 git。
 
 这样换机器时只 clone 源码；授权和 token 重新生成即可。
@@ -33,8 +33,8 @@ Mcps/
    {
      "type": "local",
      "command": [
-       "uv", "run", "--project", "/Users/enmu/Nexus/AI/MCPs/calendar",
-       "python", "/Users/enmu/Nexus/AI/MCPs/calendar/server.py"
+       "uv", "run", "--project", "/Users/enmu/Nexus/Toolkit/MCPs/calendar",
+       "python", "/Users/enmu/Nexus/Toolkit/MCPs/calendar/server.py"
      ]
    }
    ```
