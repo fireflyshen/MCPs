@@ -1,12 +1,14 @@
 # Gmail MCP — Google Cloud setup
 
-This is the local Python Gmail MCP server. OAuth credentials and token stay on this Mac.
+This is the local Python Gmail MCP server. OAuth credentials and token stay on
+this Mac.
 
 ## 1. Create a Google Cloud project
 
 1. Open <https://console.cloud.google.com/>.
 2. Create a project named `pim-gmail`.
-3. Go to **APIs & Services → Library**, search for **Gmail API**, and click **Enable**.
+3. Go to **APIs & Services → Library**, search for **Gmail API**, and click
+   **Enable**.
 
 ## 2. Configure the OAuth consent screen
 
@@ -17,7 +19,9 @@ This is the local Python Gmail MCP server. OAuth credentials and token stay on t
 5. Add your Gmail address under **Test users**.
 6. Save.
 
-For the first test, **Testing** status is fine. For long-running automation, change publishing status to **In production** later and re-authorize once. Google may show an "unverified app" warning; expected for personal use.
+For the first test, **Testing** status is fine. For long-running automation,
+change publishing status to **In production** later and re-authorize once.
+Google may show an "unverified app" warning; expected for personal use.
 
 ## 3. Create the OAuth client
 
@@ -42,7 +46,9 @@ uv run --project ~/Nexus/Toolkit/MCPs/gmail \
   python ~/Nexus/Toolkit/MCPs/gmail/auth.py
 ```
 
-A browser opens. Choose your Gmail account, approve the read-only scope. If you see "Google hasn't verified this app", click **Advanced → Go to PIM Gmail (unsafe)** only if you created this client yourself.
+A browser opens. Choose your Gmail account, approve the read-only scope. If you
+see "Google hasn't verified this app", click **Advanced → Go to PIM Gmail
+(unsafe)** only if you created this client yourself.
 
 The token is saved to `~/.config/mcps/gmail/token.json` with mode 600.
 
@@ -64,5 +70,7 @@ opencode run --agent pim --archived \
 
 - Scope is read-only: no send, delete, archive, or label changes.
 - `credentials.json` and `token.json` must never be committed.
-- If the token expires or you change your Google password, run `auth.py --force`.
-- To revoke access: Google Account → Security → Third-party apps & services → remove `PIM Gmail`.
+- If the token expires or you change your Google password, run
+  `auth.py --force`.
+- To revoke access: Google Account → Security → Third-party apps & services →
+  remove `PIM Gmail`.

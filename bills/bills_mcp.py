@@ -410,7 +410,9 @@ def classify_rows(
     ledger_keys: set[tuple[str, str]] = set()
     ledger_linked: set[str] = set()
     ledger_rows: list[dict[str, Any]] = []
-    for txn in (entry for entry in entries if isinstance(entry, data.Transaction)):
+    for txn in (
+        entry for entry in entries if isinstance(entry, data.Transaction)
+    ):
         meta = txn.meta or {}
         source = meta.get("source")
         tx_id = meta.get("tx_id")
@@ -457,7 +459,10 @@ def classify_rows(
             continue
         if (
             amount == 0
-            or any(token in status for token in ("等待付款", "已关闭", "已取消", "失败"))
+            or any(
+                token in status
+                for token in ("等待付款", "已关闭", "已取消", "失败")
+            )
             or "已全额退款" in status
         ):
             report["non_event"].append(row)
@@ -469,7 +474,9 @@ def classify_rows(
             for existing in ledger_rows:
                 if abs(existing["date"] - row_date) > timedelta(days=2):
                     continue
-                if any(abs(value - amount) <= 0.01 for value in existing["amounts"]):
+                if any(
+                    abs(value - amount) <= 0.01 for value in existing["amounts"]
+                ):
                     fuzzy = True
                     break
         if fuzzy:
@@ -556,7 +563,10 @@ def parse_wechat_xlsx(xlsx_path: str, max_rows: int = 500) -> dict[str, Any]:
     if header_index is None:
         return {"error": "wechat_header_not_found", "path": str(path)}
 
-    headers = [str(cell).strip() if cell is not None else "" for cell in rows[header_index]]
+    headers = [
+        str(cell).strip() if cell is not None else ""
+        for cell in rows[header_index]
+    ]
     out: list[dict[str, Any]] = []
     for row in rows[header_index + 1 :]:
         data = dict(zip(headers, row))
@@ -630,17 +640,35 @@ def parse_statement(
     wanted = str(source or "auto").strip().lower()
     if wanted == "auto":
         suffix = Path(extracted[0]["path"]).suffix.lower() if extracted else ""
-        wanted = "alipay" if suffix == ".csv" else "wechat" if suffix == ".xlsx" else ""
+        wanted = (
+            "alipay"
+            if suffix == ".csv"
+            else "wechat"
+            if suffix == ".xlsx"
+            else ""
+        )
     if wanted not in {"alipay", "wechat"}:
-        return {"stage": "detect", "error": "unsupported_source", "unlock": unlock}
+        return {
+            "stage": "detect",
+            "error": "unsupported_source",
+            "unlock": unlock,
+        }
 
     suffix = ".csv" if wanted == "alipay" else ".xlsx"
     match = next(
-        (item for item in extracted if Path(item["path"]).suffix.lower() == suffix),
+        (
+            item
+            for item in extracted
+            if Path(item["path"]).suffix.lower() == suffix
+        ),
         None,
     )
     if match is None:
-        return {"stage": "detect", "error": "no_matching_file", "unlock": unlock}
+        return {
+            "stage": "detect",
+            "error": "no_matching_file",
+            "unlock": unlock,
+        }
 
     parsed = (
         parse_alipay_csv(match["path"], max_rows)
@@ -648,7 +676,9 @@ def parse_statement(
         else parse_wechat_xlsx(match["path"], max_rows)
     )
     source_title = "Alipay" if wanted == "alipay" else "WeChat"
-    dedupe = classify_rows(parsed.get("transactions", []), source_title, ledger_path)
+    dedupe = classify_rows(
+        parsed.get("transactions", []), source_title, ledger_path
+    )
     return {
         "stage": "parsed",
         "source": wanted,
@@ -682,7 +712,9 @@ def check_overlap(
         "stage": "checked",
         "statement": str(Path(statement_path).expanduser().resolve()),
         "parse_summary": parsed.get("summary"),
-        **classify_rows(parsed.get("transactions", []), source_title, ledger_path),
+        **classify_rows(
+            parsed.get("transactions", []), source_title, ledger_path
+        ),
     }
 
 

@@ -6,13 +6,15 @@
 
 - `bills_inspect_zip` — 列出 ZIP 内容、大小、加密状态
 - `bills_unlock_zip` — 优先 Keychain，可选 6 位数字穷举，解压到 inbox
-- `bills_parse_statement` — 一键 inspect + 解锁/破解 + 解析 + 数字 `tx_id` + 账本去重
+- `bills_parse_statement` — 一键 inspect + 解锁/破解 + 解析 + 数字
+  `tx_id` + 账本去重
 - `bills_check_overlap` — 对已解压 CSV/XLSX 做解析、数字 `tx_id` 计算与账本去重
 - `bills_parse_alipay_csv` — 解析支付宝 GBK CSV，返回 20 位数字 `tx_id`
 - `bills_parse_wechat_xlsx` — 解析微信 XLSX，返回 20 位数字 `tx_id`
 - `bills_compute_tx_id` — 从 source + canonical_key 计算 20 位数字 `tx_id`
 - `bills_parse_pdf_text` — 提取 PDF 文本，供后续解析/核对
-- `bills_cleanup` — 本批账单成功处理后，删除 inbox 内原始 ZIP/PDF/CSV/XLSX 和解压目录
+- `bills_cleanup`
+  — 本批账单成功处理后，删除 inbox 内原始 ZIP/PDF/CSV/XLSX 和解压目录
 
 ## 密码
 
@@ -29,16 +31,15 @@ security add-generic-password -U -s pim-bills-citic -a catebsh@gmail.com -w
 
 ## 输出
 
-解析结果只在 MCP 响应中返回，不生成标准化 JSON 或其他中间文件。
-每条交易同时返回：
+解析结果只在 MCP 响应中返回，不生成标准化 JSON 或其他中间文件。每条交易同时返回：
 
 - `tx_id`：20 位纯数字，全局去重键，直接写入账本
 - `raw_tx_id`：平台/银行原始唯一键，仅用于审计和重算
 - `time`：`invalid / full / date_only` 计数；`invalid > 0` 时禁止写入
 - `time_invalid`：时间格式不合法的原始行，供修正账单
 
-不会直接写 `bills/journal/`。AI 流程必须使用 MCP 返回的 `tx_id` 做重复匹配，
-不得在提示词或脚本里手写、加前缀或再次哈希。
+不会直接写 `bills/journal/`。AI 流程必须使用 MCP 返回的 `tx_id`
+做重复匹配，不得在提示词或脚本里手写、加前缀或再次哈希。
 
 ## OpenCode 注册
 
@@ -49,8 +50,12 @@ security add-generic-password -U -s pim-bills-citic -a catebsh@gmail.com -w
       "bills": {
         "type": "local",
         "command": [
-          "uv", "run", "--project", "/Users/enmu/Nexus/Toolkit/MCPs/bills",
-          "python", "/Users/enmu/Nexus/Toolkit/MCPs/bills/bills_mcp.py"
+          "uv",
+          "run",
+          "--project",
+          "/Users/enmu/Nexus/Toolkit/MCPs/bills",
+          "python",
+          "/Users/enmu/Nexus/Toolkit/MCPs/bills/bills_mcp.py"
         ],
         "cwd": "/Users/enmu/Nexus/Toolkit/MCPs/bills"
       }

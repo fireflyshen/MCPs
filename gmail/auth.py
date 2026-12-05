@@ -38,7 +38,9 @@ TOKEN_PATH = Path(
 
 def main() -> int:
     """执行一次桌面 OAuth 流程，并把 token 落盘。"""
-    parser = argparse.ArgumentParser(description="Authorize Gmail read-only access")
+    parser = argparse.ArgumentParser(
+        description="Authorize Gmail read-only access"
+    )
     parser.add_argument(
         "--force",
         action="store_true",
@@ -49,7 +51,9 @@ def main() -> int:
     # credentials.json 必须来自 Google Cloud 的 Desktop OAuth client。
     if not CREDENTIALS_PATH.exists():
         print(f"Missing OAuth client file: {CREDENTIALS_PATH}")
-        print("Create a Desktop OAuth client in Google Cloud and save the JSON there.")
+        print(
+            "Create a Desktop OAuth client in Google Cloud and save the JSON there."
+        )
         return 1
 
     # 默认不覆盖已有 token；需要重新授权时显式传 --force。

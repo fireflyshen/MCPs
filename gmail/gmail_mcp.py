@@ -25,7 +25,6 @@ from typing import Any
 from urllib.parse import unquote, urlparse
 
 import requests
-
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -196,7 +195,9 @@ class _LinkParser(HTMLParser):
         super().__init__()
         self.links: list[str] = []
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+    def handle_starttag(
+        self, tag: str, attrs: list[tuple[str, str | None]]
+    ) -> None:
         if tag.lower() != "a":
             return
         href = dict(attrs).get("href")
@@ -235,7 +236,10 @@ def _extract_links(payload: dict[str, Any]) -> list[str]:
 
 def _link_id(message_id: str, url: str) -> str:
     """用 message id + URL 生成不透明 id，避免把带 token 的 URL 交给模型。"""
-    return "lnk_" + hashlib.sha256(f"{message_id}\n{url}".encode()).hexdigest()[:20]
+    return (
+        "lnk_"
+        + hashlib.sha256(f"{message_id}\n{url}".encode()).hexdigest()[:20]
+    )
 
 
 def _allowed_link_host(host: str | None) -> bool:
@@ -257,11 +261,14 @@ def _allowed_link_host(host: str | None) -> bool:
     suffixes = tuple(
         item.strip().lower()
         for item in os.environ.get(
-            "MCP_LINK_ALLOWED_SUFFIXES", "qq.com,tencent.com,wechatpay.cn,wechat.com"
+            "MCP_LINK_ALLOWED_SUFFIXES",
+            "qq.com,tencent.com,wechatpay.cn,wechat.com",
         ).split(",")
         if item.strip()
     )
-    return any(host == suffix or host.endswith("." + suffix) for suffix in suffixes)
+    return any(
+        host == suffix or host.endswith("." + suffix) for suffix in suffixes
+    )
 
 
 def _resolve_dest_dir(dest_dir: str | None) -> Path:
@@ -448,7 +455,9 @@ def search(
 
     # 默认跳过本地已处理的邮件；需要重跑时传 include_processed=True。
     if not include_processed:
-        ids = [message_id for message_id in ids if not _is_processed(message_id)]
+        ids = [
+            message_id for message_id in ids if not _is_processed(message_id)
+        ]
 
     # 对每个命中结果再取一次完整 message，用于提取标题、发件人和附件名。
     messages = [_message_summary(service, message_id) for message_id in ids]
@@ -542,7 +551,11 @@ def download_link(link_id: str, dest_dir: str | None = None) -> dict[str, Any]:
     parsed = urlparse(url)
     host = parsed.hostname or ""
     if parsed.scheme != "https" or not _allowed_link_host(host):
-        return {"status": "blocked", "error": "domain_not_allowed", "domain": host}
+        return {
+            "status": "blocked",
+            "error": "domain_not_allowed",
+            "domain": host,
+        }
 
     destination = _resolve_dest_dir(dest_dir)
     try:
@@ -583,7 +596,9 @@ def download_link(link_id: str, dest_dir: str | None = None) -> dict[str, Any]:
             if not filename:
                 filename = Path(final.path).name
             if not filename:
-                filename = "download" + (mimetypes.guess_extension(content_type) or ".bin")
+                filename = "download" + (
+                    mimetypes.guess_extension(content_type) or ".bin"
+                )
             filename = _safe_filename(filename)
             path = _unique_path(destination, filename)
 

@@ -18,7 +18,8 @@ Mcps/
 ## 两条路径必须分开
 
 - **源码**：`~/Nexus/Toolkit/MCPs/<name>/`，可以进 git。
-- **运行期敏感文件**：`~/.config/mcps/<name>/`，包括 `credentials.json`、`token.json`、`state.sqlite3`，不进入 git。
+- **运行期敏感文件**：`~/.config/mcps/<name>/`，包括
+  `credentials.json`、`token.json`、`state.sqlite3`，不进入 git。
 
 这样换机器时只 clone 源码；授权和 token 重新生成即可。
 
@@ -33,8 +34,12 @@ Mcps/
    {
      "type": "local",
      "command": [
-       "uv", "run", "--project", "/Users/enmu/Nexus/Toolkit/MCPs/calendar",
-       "python", "/Users/enmu/Nexus/Toolkit/MCPs/calendar/server.py"
+       "uv",
+       "run",
+       "--project",
+       "/Users/enmu/Nexus/Toolkit/MCPs/calendar",
+       "python",
+       "/Users/enmu/Nexus/Toolkit/MCPs/calendar/server.py"
      ]
    }
    ```
@@ -50,6 +55,8 @@ Mcps/
 
 ## 当前 MCP
 
-- [Gmail](gmail/README.md) — 只读 Gmail 搜索、正文读取、附件下载、链接下载、本地去重。
-- [Bills](bills/README.md) — ZIP 解密/解压、支付宝 CSV、微信 XLSX、PDF 文本提取。
+- [Gmail](gmail/README.md)
+  — 只读 Gmail 搜索、正文读取、附件下载、链接下载、本地去重。
+- [Bills](bills/README.md) —
+  ZIP 解密/解压、支付宝 CSV、微信 XLSX、PDF 文本提取。
 - Gmail MCP 支持“附件”和“微信/银行下载链接”两种账单来源；链接 token 不进入模型。
