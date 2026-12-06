@@ -356,7 +356,10 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-DEFAULT_LEDGER = Path.home() / "Nexus" / "PIM" / "bills" / "main.bean"
+PIM_ROOT = Path(
+    os.environ.get("PIM_ROOT", Path.home() / "Nexus" / "PIM")
+).expanduser()
+DEFAULT_LEDGER = PIM_ROOT / "bills" / "main.bean"
 
 
 def _ledger_path(ledger_path: str | None) -> Path:
