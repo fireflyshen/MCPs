@@ -18,6 +18,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import sys
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
@@ -33,10 +34,28 @@ from mcp.server.mcpserver import MCPServer
 # 只读 scope：Gmail API 不会授予发送、删除、改标签等写权限。
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 
-# 代码在本仓库；credentials/token/state 等运行期敏感文件放在 ~/.config/mcps/gmail/。
+def _default_config_dir() -> Path:
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "mcps"
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "mcps"
+
+
+def _default_inbox_dir() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "PIM" / "inbox"
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "PIM" / "inbox"
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "PIM" / "inbox"
+
+
+# 代码在本仓库；credentials/token/state 等运行期敏感文件放在系统配置目录（macOS/Linux: ~/.config/mcps/gmail/，Windows: %APPDATA%/mcps/gmail/）。
 # 这样 MCP 源码可以进 git，而 token 不会跟着仓库走。
 CONFIG_DIR = Path(
-    os.environ.get("MCP_CONFIG_DIR", Path.home() / ".config" / "mcps")
+    os.environ.get("MCP_CONFIG_DIR", _default_config_dir())
 ).expanduser()
 GMAIL_CONFIG_DIR = Path(
     os.environ.get("GMAIL_CONFIG_DIR", CONFIG_DIR / "gmail")
@@ -53,10 +72,7 @@ STATE_DB = Path(
 
 # 默认附件落盘目录：在 PIM 仓库外，避免原始账单被 git 收录。
 DEFAULT_INBOX = Path(
-    os.environ.get(
-        "PIM_GMAIL_INBOX",
-        Path.home() / "Library" / "Application Support" / "PIM" / "inbox",
-    )
+    os.environ.get("PIM_GMAIL_INBOX", _default_inbox_dir())
 ).expanduser()
 
 # OpenCode 会把 server 名作为工具前缀：gmail_status / gmail_search ...
@@ -67,7 +83,8 @@ def _save_token(creds: Credentials) -> None:
     """把刷新后的 token 写回本机，并保持 0600 权限。"""
     TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
     TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
-    os.chmod(TOKEN_PATH, 0o600)
+    if os.name != "nt":
+        os.chmod(TOKEN_PATH, 0o600)
 
 
 def _load_credentials() -> Credentials:

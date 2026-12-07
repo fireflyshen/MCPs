@@ -10,4 +10,5 @@ dependencies = [
   "beancount>=3",
   "beanprice>=2",
   "fava>=1.28",
+  "keyring>=25",
 ]

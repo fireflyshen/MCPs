@@ -31,17 +31,32 @@ from mcp.server.mcpserver import MCPServer
 from openpyxl import load_workbook
 from pypdf import PdfReader
 
+def _default_config_dir() -> Path:
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "mcps"
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "mcps"
+
+
+def _default_inbox_dir() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "PIM" / "inbox"
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "PIM" / "inbox"
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "PIM" / "inbox"
+
+
 CONFIG_DIR = Path(
-    os.environ.get("MCP_CONFIG_DIR", Path.home() / ".config" / "mcps")
+    os.environ.get("MCP_CONFIG_DIR", _default_config_dir())
 ).expanduser()
 BILLS_CONFIG_DIR = Path(
     os.environ.get("BILLS_CONFIG_DIR", CONFIG_DIR / "bills")
 ).expanduser()
 DEFAULT_INBOX = Path(
-    os.environ.get(
-        "PIM_BILLS_INBOX",
-        Path.home() / "Library" / "Application Support" / "PIM" / "inbox",
-    )
+    os.environ.get("PIM_BILLS_INBOX", _default_inbox_dir())
 ).expanduser()
 mcp = MCPServer("bills")
 
@@ -85,35 +100,51 @@ def _unique_path(directory: Path, filename: str) -> Path:
 
 
 def _keychain_password(service: str) -> str | None:
-    """从 Keychain 读取密码；找不到返回 None。"""
-    result = subprocess.run(
-        ["security", "find-generic-password", "-s", service, "-w"],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
+    """从系统凭据库读取密码（macOS Keychain / Windows 凭据管理器 / Linux Secret Service）；找不到返回 None。"""
+    if sys.platform == "darwin" and shutil.which("security"):
+        result = subprocess.run(
+            ["security", "find-generic-password", "-s", service, "-w"],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            password = result.stdout.strip()
+            if password:
+                return password
+    try:
+        import keyring
+
+        password = keyring.get_password(service, "pim-bills")
+        return password.strip() if password and password.strip() else None
+    except Exception:
         return None
-    password = result.stdout.strip()
-    return password or None
 
 
 def _store_keychain(service: str, password: str) -> None:
-    """把密码写回 Keychain；密码不返回给模型。"""
-    subprocess.run(
-        [
-            "security",
-            "add-generic-password",
-            "-U",
-            "-s",
-            service,
-            "-a",
-            "pim-bills",
-            "-w",
-            password,
-        ],
-        capture_output=True,
-        check=False,
-    )
+    """把密码写回系统凭据库（macOS Keychain / Windows 凭据管理器 / Linux Secret Service）；密码不返回给模型。"""
+    if sys.platform == "darwin" and shutil.which("security"):
+        subprocess.run(
+            [
+                "security",
+                "add-generic-password",
+                "-U",
+                "-s",
+                service,
+                "-a",
+                "pim-bills",
+                "-w",
+                password,
+            ],
+            capture_output=True,
+            check=False,
+        )
+        return
+    try:
+        import keyring
+
+        keyring.set_password(service, "pim-bills", password)
+    except Exception:
+        pass
 
 
 def _open_zip(path: Path) -> zipfile.ZipFile:

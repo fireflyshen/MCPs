@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 from google_auth_oauthlib.flow import InstalledAppFlow
@@ -21,9 +22,17 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 # 只申请只读权限；与 gmail_mcp.py 中的 SCOPES 保持一致。
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 
-# 代码在本仓库；credentials/token 放在 ~/.config/mcps/gmail/，不进入 git。
+def _default_config_dir() -> Path:
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "mcps"
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "mcps"
+
+
+# 代码在本仓库；credentials/token 放在系统配置目录，不进入 git。
 CONFIG_DIR = Path(
-    os.environ.get("MCP_CONFIG_DIR", Path.home() / ".config" / "mcps")
+    os.environ.get("MCP_CONFIG_DIR", _default_config_dir())
 ).expanduser()
 GMAIL_CONFIG_DIR = Path(
     os.environ.get("GMAIL_CONFIG_DIR", CONFIG_DIR / "gmail")
@@ -77,7 +86,8 @@ def main() -> int:
     # token 含 refresh token，属于敏感文件：目录存在即可，文件权限收紧到 600。
     TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
     TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
-    os.chmod(TOKEN_PATH, 0o600)
+    if os.name != "nt":
+        os.chmod(TOKEN_PATH, 0o600)
     print(f"Token saved: {TOKEN_PATH}")
     print("Scope: gmail.readonly (read-only)")
     return 0
