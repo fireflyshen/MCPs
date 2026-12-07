@@ -45,7 +45,7 @@
   (file-name-directory
    (directory-file-name
     (file-name-directory (file-truename (or load-file-name buffer-file-name)))))
-  "Root directory of `Toolkit/MCPs/bills/' holding `.venv' and `scripts/'.")
+  "Installed Bills MCP runtime directory holding `.venv' and `scripts/'.")
 
 (defvar bills-beancount--index-cache (make-hash-table :test #'equal))
 (defvar bills-beancount--pending (make-hash-table :test #'equal))
@@ -58,7 +58,7 @@
   :group 'beancount)
 
 (defun bills-beancount--tool-cmd (args)
-  "Build command list running `Toolkit/MCPs/bills/scripts/editor_tool.py'."
+  "Build command list running `scripts/editor_tool.py' from installed Bills MCP runtime."
   (let* ((rel (if (eq system-type 'windows-nt) ".venv/Scripts/python.exe" ".venv/bin/python"))
          (venv-py (expand-file-name rel bills-toolkit-dir))
          (py (if (file-executable-p venv-py) venv-py (or (executable-find "python3") "python")))

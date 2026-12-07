@@ -1,6 +1,6 @@
 # Bills MCP
 
-本地账单处理 MCP。只处理本地文件，不访问网络，不直接修改 Beancount。
+本地账单与复式账本 MCP：提供账单解析/去重、账本校验、月报统计、ROI 审计与按需汇率抓取，以及 Emacs / Neovim / Vim 的账本编辑支持。
 
 ## 工具
 
@@ -15,6 +15,10 @@
 - `bills_parse_pdf_text` — 提取 PDF 文本，供后续解析/核对
 - `bills_cleanup`
   — 本批账单成功处理后，删除 inbox 内原始 ZIP/PDF/CSV/XLSX 和解压目录
+- `bills_check_ledger` — 校验账本格式、规范元数据、去重键、时序与 CNY 估值
+- `bills_update_fx` — 通过官方 `beanprice` 抓取最新外汇汇率并幂等更新 `prices/fx.bean`（每次记账/导入账单时调用，取代 GitHub Actions）
+- `bills_monthly_summary` — 生成指定月份的收支、账户余额与 CNY 估值汇总（JSON/Markdown）
+- `bills_generate_roi` — 生成月度或年度消费 ROI 审计报告并写入 `roi/`
 
 ## 密码
 
@@ -53,11 +57,11 @@ security add-generic-password -U -s pim-bills-citic -a catebsh@gmail.com -w
           "uv",
           "run",
           "--project",
-          "/Users/enmu/Nexus/Toolkit/MCPs/bills",
+          "/Users/enmu/.local/share/opencode/mcps/bills",
           "python",
-          "/Users/enmu/Nexus/Toolkit/MCPs/bills/bills_mcp.py"
+          "/Users/enmu/.local/share/opencode/mcps/bills/bills_mcp.py"
         ],
-        "cwd": "/Users/enmu/Nexus/Toolkit/MCPs/bills"
+        "cwd": "/Users/enmu/.local/share/opencode/mcps/bills"
       }
     }
   }

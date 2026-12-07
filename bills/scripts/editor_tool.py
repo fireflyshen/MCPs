@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Compact editor helper for Bills (Emacs / Neovim / Vim).
 
-Replaces ~2,935 lines of hand-rolled Zig parsing with official `beancount`
-from `.script/.venv`, exposing the exact JSON/text interface expected by
-`.editor/{emacs.el,nvim.lua,vim.vim}`:
+Uses official `beancount` from the installed Bills MCP runtime `.venv`,
+exposing the JSON/text interface expected by `editor/{emacs.el,nvim.lua,vim.vim}`:
   root | index | align | hover | new-tx | check | summary | update-fx | fava
 """
 
@@ -238,8 +237,8 @@ def _run_py(script_path: Path, extra: list[str]) -> tuple[int, str]:
 
 
 def cmd_check(strict: bool) -> int:
-    args = ["--balances"] + (["--strict"] if strict else [])
-    code, out = _run_py(ROOT / ".script" / "check.py", args)
+    args = ["--root", str(ROOT), "--balances"] + (["--strict"] if strict else [])
+    code, out = _run_py(SCRIPT_DIR / "check.py", args)
     diags = []
     for ln in out.splitlines():
         if m := DIAG_RE.match(ln.strip()):
@@ -259,8 +258,8 @@ def cmd_summary(month: str | None, fmt: str) -> int:
 
 
 def cmd_update_fx(backfill: bool) -> int:
-    args = ["--backfill"] if backfill else []
-    code, out = _run_py(ROOT / ".script" / "update_prices.py", args)
+    args = ["--root", str(ROOT)] + (["--backfill"] if backfill else [])
+    code, out = _run_py(SCRIPT_DIR / "update_prices.py", args)
     _out({"ok": code == 0, "code": code, "root": str(ROOT), "output": out})
     return 0 if code == 0 else 1
 
@@ -273,7 +272,7 @@ def cmd_fava(port: int) -> int:
             return _out({"ok": True, "url": url, "already_running": True, "main_bean": str(MAIN_BEAN)})
     fava_bin = Path(sys.executable).with_name("fava")
     if not fava_bin.exists():
-        _out({"ok": False, "error": "未找到 .script/.venv/bin/fava"})
+        _out({"ok": False, "error": "未找到 Bills MCP 运行环境中的 fava"})
         return 1
     proc = subprocess.Popen(
         [str(fava_bin), "--host", "127.0.0.1", "--port", str(port), str(MAIN_BEAN)],

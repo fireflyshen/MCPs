@@ -2,11 +2,10 @@
 """PIM Bills MCP.
 
 职责边界：
-- 只处理本地账单文件（ZIP/CSV/XLSX/PDF），不访问网络。
-- ZIP 解压密码优先从 macOS Keychain 读取；可选 6 位数字穷举。
-- 解析结果只在 MCP 响应中返回，不落盘；账本只读加载用于去重，不写账本。
-- 每条交易生成 20 位纯数字 tx_id；AI 直接用它匹配 `(source, tx_id)`。
-- 返回给模型的结果不包含 ZIP 密码。
+- 处理本地账单文件（ZIP/CSV/XLSX/PDF），提供账本去重、校验、月报、ROI 审计与汇率抓取。
+- ZIP 解压密码优先从 macOS Keychain 读取；可选 6 位数字穷举；密码不返回给模型。
+- 解析结果只在 MCP 响应中返回，不落盘；每条交易生成 20 位纯数字 tx_id。
+- `update_fx` 在记账/对账时按需通过官方 `beanprice` 抓取最新外汇汇率并幂等写入 `prices/fx.bean`。
 """
 
 from __future__ import annotations
@@ -19,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import zipfile
 from datetime import date, datetime, timedelta
@@ -314,7 +314,7 @@ def _canonical_key(source: str, raw_key: str) -> str:
 def make_tx_id(source: str, raw_key: str) -> str:
     """Return the canonical 20-digit numeric tx_id.
 
-    Must stay in sync with ~/Nexus/Bills/.script/txid.py.
+    Matches `scripts/txid.py` in this MCP package.
     """
     canonical_source = _canonical_source(source)
     key = _canonical_key(canonical_source, raw_key)
@@ -756,6 +756,149 @@ def cleanup(paths: list[str]) -> dict[str, Any]:
         except OSError as exc:
             skipped.append({"path": str(path), "reason": type(exc).__name__})
     return {"deleted": deleted, "skipped": skipped}
+
+
+SCRIPTS_DIR = Path(__file__).resolve().parent / "scripts"
+
+
+def _resolve_ledger_root(ledger_root: str | None) -> Path:
+    return (
+        Path(ledger_root).expanduser().resolve()
+        if ledger_root
+        else BILLS_ROOT.resolve()
+    )
+
+
+def _run_bundled_script(
+    script_name: str,
+    args: list[str],
+    ledger_root: Path,
+    timeout: int | None = 120,
+) -> tuple[int, str]:
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["BILLS_ROOT"] = str(ledger_root)
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / script_name), *args],
+            cwd=str(ledger_root),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return 124, f"TIMEOUT: {script_name} exceeded {timeout}s"
+    out = proc.stdout.strip()
+    if proc.stderr.strip():
+        out = f"{out}\n{proc.stderr.strip()}" if out else proc.stderr.strip()
+    return proc.returncode, out
+
+
+@mcp.tool()
+def check_ledger(
+    ledger_root: str | None = None,
+    written: list[str] | None = None,
+    balances: bool = True,
+    strict: bool = False,
+) -> dict[str, Any]:
+    """校验 Beancount 账本格式、规范元数据、去重键、时序与余额估值。"""
+    root = _resolve_ledger_root(ledger_root)
+    args = ["--root", str(root)]
+    if written:
+        args.extend(["--written", *written])
+    if balances:
+        args.append("--balances")
+    if strict:
+        args.append("--strict")
+    code, out = _run_bundled_script("check.py", args, root)
+    return {"ok": code == 0, "exit_code": code, "root": str(root), "output": out}
+
+
+@mcp.tool()
+def update_fx(
+    ledger_root: str | None = None,
+    date_str: str | None = None,
+    backfill: bool = False,
+    update_rate: str = "weekday",
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """通过官方 beanprice 抓取最新外汇汇率并幂等更新 `prices/fx.bean`。
+
+    每次记账或导入账单时调用，取代原 GitHub Actions 定时任务。
+    """
+    root = _resolve_ledger_root(ledger_root)
+    args = ["--root", str(root)]
+    if date_str:
+        args.extend(["--date", date_str])
+    elif backfill:
+        args.extend(["--backfill", "--update-rate", update_rate])
+    if dry_run:
+        args.append("--dry-run")
+    code, out = _run_bundled_script("update_prices.py", args, root, timeout=45)
+    status = "error"
+    if code == 0:
+        if out.startswith("UPDATED:"):
+            status = "updated"
+        elif out.startswith("UNCHANGED:"):
+            status = "unchanged"
+        else:
+            status = "ok"
+    return {
+        "ok": code == 0,
+        "exit_code": code,
+        "status": status,
+        "root": str(root),
+        "output": out,
+    }
+
+
+@mcp.tool()
+def monthly_summary(
+    month: str | None = None,
+    ledger_root: str | None = None,
+    fmt: str = "json",
+) -> dict[str, Any]:
+    """生成指定月份的收支统计、账户余额与按人民币估值汇总。"""
+    root = _resolve_ledger_root(ledger_root)
+    wanted_fmt = "markdown" if str(fmt).lower() == "markdown" else "json"
+    args = ["--root", str(root), "--format", wanted_fmt]
+    if month:
+        args.extend(["--month", month])
+    code, out = _run_bundled_script("monthly_summary.py", args, root)
+    result: dict[str, Any] = {
+        "ok": code == 0,
+        "exit_code": code,
+        "root": str(root),
+        "format": wanted_fmt,
+    }
+    if code == 0 and wanted_fmt == "json":
+        try:
+            result["summary"] = json.loads(out)
+        except json.JSONDecodeError:
+            result["output"] = out
+    else:
+        result["output"] = out
+    return result
+
+
+@mcp.tool()
+def generate_roi(
+    month: str | None = None,
+    annual: str | None = None,
+    ledger_root: str | None = None,
+) -> dict[str, Any]:
+    """生成月度或年度消费 ROI 审计报告并写入 `roi/`。"""
+    root = _resolve_ledger_root(ledger_root)
+    args = ["--root", str(root)]
+    if annual:
+        args.extend(["--annual", annual])
+    elif month:
+        args.extend(["--month", month])
+    else:
+        return {"ok": False, "error": "month or annual is required"}
+    code, out = _run_bundled_script("roi_monthly.py", args, root)
+    return {"ok": code == 0, "exit_code": code, "root": str(root), "output": out}
 
 
 if __name__ == "__main__":

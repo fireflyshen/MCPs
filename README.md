@@ -37,9 +37,9 @@ Mcps/
        "uv",
        "run",
        "--project",
-       "/Users/enmu/Nexus/Toolkit/MCPs/calendar",
+       "/Users/enmu/.local/share/opencode/mcps/calendar",
        "python",
-       "/Users/enmu/Nexus/Toolkit/MCPs/calendar/server.py"
+       "/Users/enmu/.local/share/opencode/mcps/calendar/server.py"
      ]
    }
    ```
@@ -58,5 +58,5 @@ Mcps/
 - [Gmail](gmail/README.md)
   — 只读 Gmail 搜索、正文读取、附件下载、链接下载、本地去重。
 - [Bills](bills/README.md) —
-  ZIP 解密/解压、支付宝 CSV、微信 XLSX、PDF 文本提取。
+  账单解析/去重、账本校验、月报/ROI 审计、按需外汇汇率抓取与编辑器插件。
 - Gmail MCP 支持“附件”和“微信/银行下载链接”两种账单来源；链接 token 不进入模型。

@@ -12,7 +12,7 @@ The report keeps the same 7-section structure as roi/roi-audit-2026-annual.md:
 7. 审计限制与假设
 8. 附录
 
-All numbers come from .script/monthly_summary.py; this script only groups,
+All numbers come from `scripts/monthly_summary.py`; this script only groups,
 classifies, and renders. It does not modify the ledger.
 """
 
@@ -777,13 +777,13 @@ def render_report(
     lines += [
         "- `main.bean`、`accounts/*.bean`、`prices/fx.bean`",
         "- `reconciliation/` 对应年度文件",
-        f"- `.script/monthly_summary.py --month {data['months'][-1]} --format json`",
+        f"- `bills monthly_summary --month {data['months'][-1]} --format json`",
         "",
         "### 8.2 修订记录",
         "",
         "| 版本 | 日期 | 说明 |",
         "|---|---|---|",
-        f"| v1.0 | {today} | 由 `.script/roi_monthly.py` 生成 |",
+        f"| v1.0 | {today} | 由 `bills/scripts/roi_monthly.py` 生成 |",
         "",
     ]
     return "\n".join(lines)
