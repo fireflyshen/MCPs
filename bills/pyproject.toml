@@ -8,4 +8,6 @@ dependencies = [
   "openpyxl>=3.1",
   "pypdf>=5",
   "beancount>=3",
+  "beanprice>=2",
+  "fava>=1.28",
 ]
