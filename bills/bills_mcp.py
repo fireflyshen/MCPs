@@ -314,7 +314,7 @@ def _canonical_key(source: str, raw_key: str) -> str:
 def make_tx_id(source: str, raw_key: str) -> str:
     """Return the canonical 20-digit numeric tx_id.
 
-    Must stay in sync with ~/Nexus/PIM/bills/.script/txid.py.
+    Must stay in sync with ~/Nexus/Bills/.script/txid.py.
     """
     canonical_source = _canonical_source(source)
     key = _canonical_key(canonical_source, raw_key)
@@ -356,10 +356,17 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+BILLS_ROOT = Path(
+    os.environ.get("BILLS_ROOT", Path.home() / "Nexus" / "Bills")
+).expanduser()
 PIM_ROOT = Path(
     os.environ.get("PIM_ROOT", Path.home() / "Nexus" / "PIM")
 ).expanduser()
-DEFAULT_LEDGER = PIM_ROOT / "bills" / "main.bean"
+DEFAULT_LEDGER = (
+    BILLS_ROOT / "main.bean"
+    if (BILLS_ROOT / "main.bean").exists()
+    else PIM_ROOT / "bills" / "main.bean"
+)
 
 
 def _ledger_path(ledger_path: str | None) -> Path:
